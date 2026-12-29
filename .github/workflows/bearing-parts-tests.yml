@@ -1,0 +1,43 @@
+# Fork-only: runs the engine's parts tests on a small free runner. Not for the pull request.
+name: Bearing parts tests (fork only)
+on:
+  push:
+    branches: ["ci-only/bearing-parts-tests"]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "2"
+  CARGO_PROFILE_CI_DEBUG: "0"
+  CARGO_PROFILE_CI_CODEGEN_UNITS: "64"
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: parts tests
+            run: cargo test --locked --profile ci -p solidcraft-engine --lib -- parts
+          - name: clippy with test code
+            run: cargo clippy --locked --profile ci -p solidcraft-engine --all-targets -- -D warnings
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Free disk space and add swap
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo fallocate -l 24G /swap-extra
+          sudo chmod 600 /swap-extra
+          sudo mkswap /swap-extra
+          sudo swapon /swap-extra
+          free -h; df -h /
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy
+      - name: Run
+        run: |
+          (while sleep 60; do echo "[mem] $(free -m | awk '/Mem/{print "used " $3} /Swap/{print "swap " $3}' | xargs) MB"; done) &
+          ${{ matrix.run }}
